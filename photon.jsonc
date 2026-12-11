@@ -1,0 +1,111 @@
+{
+  "$schema": "https://photon.codes/schema/template/v1.json",
+  "specVersion": 1,
+  "compatibilityDate": "2026-10-13",
+
+  "name": "browser-use",
+  "version": "0.1.0",
+  "title": "Browser Use",
+  "description": "Control a real browser from iMessage, WhatsApp, Telegram, SMS, and email with Browser Use and Photon, with screenshots sent right back to the chat.",
+  "icon": "./icon.svg",
+  "categories": ["browser", "automation", "assistant"],
+  "author": { "name": "Yukko", "url": "https://github.com/yukkodesu" },
+  "license": "MIT",
+  "links": {
+    // The upstream open-source project this template wraps.
+    "source": "https://github.com/browser-use/browser-use",
+    "docs": "./README.md",
+  },
+
+  "channels": [
+    { "type": "imessage", "lines": ["shared", "dedicated"], "defaultLine": "shared" },
+    { "type": "whatsapp_business" },
+    { "type": "telegram" },
+    { "type": "sms" },
+    { "type": "email" },
+  ],
+
+  // Connects outbound to Photon's Socket.IO event stream, so no public URL is required.
+  "delivery": { "type": "stream" },
+
+  "bindings": {
+    "PHOTON_PROJECT_ID": "photon.project.id",
+    "PHOTON_API_KEY": "photon.project.secret",
+    "PHOTON_API_URL": "photon.api.url",
+    "PHOTON_ALLOWED_USERS": "photon.owner.phones",
+  },
+
+  "vars": {
+    "OPENROUTER_API_KEY": {
+      "type": "secret",
+      "title": "OpenRouter API key",
+      "description": "Pays for the model that drives the conversation and browser tasks. OpenRouter bills you for what the agent uses.",
+      "link": "https://openrouter.ai/settings/keys",
+      "placeholder": "sk-or-v1-…",
+      "pattern": "^sk-or-",
+    },
+    "ALLOWED_SENDERS": {
+      "title": "Allowed senders",
+      "description": "Phone numbers (E.164) or emails allowed to control the browser, comma-separated. Required on dedicated lines, WhatsApp Business, Telegram, SMS, and email where Photon pairs no owner.",
+      "placeholder": "+14155550123",
+      "required": false,
+    },
+    "OPENROUTER_MODEL": {
+      "title": "Model",
+      "description": "An OpenRouter model ID that supports vision and tool calling.",
+      "default": "anthropic/claude-sonnet-4.5",
+      "link": "https://openrouter.ai/models",
+      "placeholder": "anthropic/claude-sonnet-4.5",
+      "advanced": true,
+    },
+    "AGENT_INSTRUCTIONS": {
+      "title": "Custom instructions",
+      "description": "Optional system instructions to specialize the agent (for example preferred sites, currency, or reply style). You can also place longer instructions in /data/instructions.md.",
+      "placeholder": "Always check prices in USD and include direct links.",
+      "required": false,
+      "advanced": true,
+    },
+    "ALLOWED_DOMAINS": {
+      "title": "Allowed domains",
+      "description": "Optional comma-separated domain allowlist (for example *.github.com,news.ycombinator.com). Leave empty to allow any public website.",
+      "placeholder": "*.github.com,news.ycombinator.com",
+      "required": false,
+      "advanced": true,
+    },
+    "BROWSER_USE_API_KEY": {
+      "type": "secret",
+      "title": "Browser Use Cloud API key",
+      "description": "Optional. Leave empty to run headless Chromium inside the container; set a Browser Use key to run tasks in Browser Use Cloud stealth browsers instead.",
+      "link": "https://cloud.browser-use.com/new-api-key",
+      "placeholder": "bu_…",
+      "required": false,
+      "advanced": true,
+    },
+    "SEND_SCREENSHOTS": {
+      "type": "boolean",
+      "title": "Send final screenshot",
+      "description": "Attach a screenshot of the final webpage to browser task replies.",
+      "default": true,
+      "advanced": true,
+    },
+    "PERSIST_BROWSER_PROFILE": {
+      "type": "boolean",
+      "title": "Persist browser profile",
+      "description": "Keep local Chromium cookies and storage under /data/chrome-profile across runs. Off by default for a clean browser each run.",
+      "default": false,
+      "advanced": true,
+    },
+  },
+
+  "hosts": {
+    "railway": {
+      "build": { "type": "dockerfile", "path": "Dockerfile" },
+      // Stores the Photon stream cursor, conversation history, and optional browser profile.
+      "volumes": [{ "mountPath": "/data", "sizeMB": 1024 }],
+      // Two replicas on one Photon project would both answer every message.
+      "replicas": 1,
+      "restartPolicy": "on-failure",
+    },
+  },
+  "selfRun": { "guide": "./README.md#run-it-yourself", "envFile": ".env" },
+}
