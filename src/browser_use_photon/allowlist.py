@@ -2,23 +2,63 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import re
+import time
 from collections import OrderedDict
 from enum import Enum, auto
+from pathlib import Path
 from typing import Any, Protocol
 
 from photon_api import ApiError, TransportError
 from photon_api.v2026_07_01 import AsyncPhoton
 from photon_api.v2026_07_01.rpc_generated import GetUserInput, GetUserPath
 
+from browser_use_photon.cursor import write_json_atomic
+
 logger = logging.getLogger(__name__)
 
 _PHONE_LIKE_RE = re.compile(r"^[\d\s().+-]+$")
 _NON_PHONE_CHARS_RE = re.compile(r"[^\d+]")
 _MAX_CACHE_SIZE = 512
+_REMINDER_INTERVAL = 60 * 60
+_MAX_REMINDERS_PER_HOUR = 512
+
+
+class SetupReminders:
+    """Reserve one setup reminder per sender per hour, including across restarts."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._lock = asyncio.Lock()
+
+    async def reserve(self, sender_id: str) -> bool:
+        async with self._lock:
+            try:
+                return await asyncio.to_thread(self._reserve, sender_id)
+            except (OSError, ValueError, TypeError):
+                logger.warning("Could not save setup reminder limits. Skipping the reminder.")
+                return False
+
+    def _reserve(self, sender_id: str) -> bool:
+        now = time.time()
+        key = hashlib.sha256(sender_id.encode()).hexdigest()
+        try:
+            saved = json.loads(self._path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            saved = {}
+        if not isinstance(saved, dict):
+            raise ValueError("Invalid setup reminder limits")
+        active = {k: until for k, until in saved.items() if until > now}
+        if key in active or len(active) >= _MAX_REMINDERS_PER_HOUR:
+            return False
+        active[key] = now + _REMINDER_INTERVAL
+        write_json_atomic(self._path, active)
+        return True
 
 
 class AllowDecision(Enum):
@@ -127,14 +167,6 @@ class AllowlistGuard:
 
     async def check(self, sender_id: str, sender_handle: str | None = None) -> AllowDecision:
         if not self._allowed:
-            hint = normalize_handle(sender_handle) if sender_handle else sender_id
-            logger.info(
-                "Denied sender %s (handle=%s): no allowlist configured. "
-                "Set ALLOWED_SENDERS=%s to allow this sender.",
-                sender_id,
-                hint,
-                hint,
-            )
             return AllowDecision.DENY
 
         if sender_handle:

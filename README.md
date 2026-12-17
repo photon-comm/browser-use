@@ -24,7 +24,7 @@ Text a task — or send a photo/screenshot with a question — like *"Check the 
 Browser Use 1.0 runs model-written Python against a real browser, so this template **fails closed**:
 
 - **Shared iMessage line:** Photon automatically injects your paired number into `PHOTON_ALLOWED_USERS`, so you can text right away.
-- **Dedicated line, WhatsApp Business, Telegram, SMS, or email:** Photon pairs no owner handle, so set `ALLOWED_SENDERS` to your E.164 phone number(s) or email address(es). If neither variable is set, incoming messages are ignored and the normalized sender handle is logged so you can copy it into `ALLOWED_SENDERS`.
+- **Dedicated line, WhatsApp Business, Telegram, SMS, or email:** Set `ALLOWED_SENDERS` to your E.164 phone number or email address before deployment. With both lists empty, the agent sends only a setup reminder, at most once per sender per hour. It never runs browser tasks or calls a model in this state. Once a list is set, unlisted senders receive no reply.
 - Sender authorization runs before read receipts, attachment downloads, typing indicators, or browser execution. Only human-sent messages (`sentBy.kind === "human"`) are answered.
 - Use `ALLOWED_DOMAINS` / `PROHIBITED_DOMAINS` to restrict which websites the browser may visit.
 - Treat untrusted websites as potentially adversarial (prompt injection). Keep the container dedicated to this agent and scoped to a single Photon project key (`project:read`, `project:write`).
@@ -38,7 +38,7 @@ Browser Use 1.0 runs model-written Python against a real browser, so this templa
 | `OPENROUTER_API_KEY` | Yes | — | [OpenRouter API key](https://openrouter.ai/settings/keys) (`sk-or-…`). |
 | `PHOTON_API_URL` | No | `https://api.photon.codes` | Photon API origin (no `/v1`). |
 | `PHOTON_ALLOWED_USERS` | No | — | Owner handles set by Photon on a shared line (CSV or JSON array). |
-| `ALLOWED_SENDERS` | No | — | Extra allowed phone numbers (E.164) or emails, comma-separated. |
+| `ALLOWED_SENDERS` | Unless Photon supplies a paired owner | — | Trusted phone numbers (E.164) or emails, comma-separated. |
 | `OPENROUTER_MODEL` | No | `anthropic/claude-sonnet-4.5` | OpenRouter model ID supporting vision and tool calling. |
 | `AGENT_INSTRUCTIONS` | No | — | Extra instructions appended to the system prompt (also reads `$DATA_DIR/instructions.md`). |
 | `ALLOWED_DOMAINS` | No | — | Comma-separated domain allowlist passed to Browser Use (e.g. `*.github.com,example.com`). |
@@ -47,7 +47,7 @@ Browser Use 1.0 runs model-written Python against a real browser, so this templa
 | `SEND_SCREENSHOTS` | No | `true` | Attach a screenshot of the final page to browser task replies. |
 | `PERSIST_BROWSER_PROFILE` | No | `false` | Persist local Chromium profile under `$DATA_DIR/chrome-profile` across runs. |
 | `PROGRESS_UPDATES` | No | `true` | Send a brief notice when opening the browser or waiting in queue. |
-| `DATA_DIR` | No | `./data` (`/data` in Docker) | Directory for stream cursor, conversation history, and optional browser profile. |
+| `DATA_DIR` | No | `./data` (`/data` in Docker) | Stores the stream cursor, conversation history, setup reminder limits (hashed sender IDs and expiry times), and optional browser profile. |
 
 ## Extending this template
 
@@ -61,6 +61,7 @@ Browser Use 1.0 runs model-written Python against a real browser, so this templa
           """Save extracted results to your own backend or database."""
           ...
           return f"Saved {title}"
+
 
   chat_agent = build_chat_agent(config, register_tools=register_custom_tools)
   ```

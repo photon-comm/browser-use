@@ -41,7 +41,12 @@ from pydantic_ai.messages import BinaryContent
 
 from browser_use_photon import __version__
 from browser_use_photon.agent import AgentReply, ConversationController
-from browser_use_photon.allowlist import AllowDecision, AllowlistGuard, PhotonHandleLookup
+from browser_use_photon.allowlist import (
+    AllowDecision,
+    AllowlistGuard,
+    PhotonHandleLookup,
+    SetupReminders,
+)
 from browser_use_photon.config import Config
 from browser_use_photon.cursor import FileCursorStore, write_json_atomic
 
@@ -56,6 +61,10 @@ MAX_INBOUND_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_INBOUND_IMAGES = 3
 _TEXT_TYPES = frozenset({"text"})
 _ATTACHMENT_TYPES = frozenset({"attachment"})
+_SETUP_HINT = (
+    "This agent only answers people on its allowed list. If this is your agent, "
+    "add your number or email to ALLOWED_SENDERS in Railway service variables, then redeploy."
+)
 
 
 def extract_content(content: dict[str, Any] | None) -> tuple[str, list[str]]:
@@ -162,6 +171,7 @@ class PhotonRuntime:
         )
         self._cursor_store = cursor_store or FileCursorStore(config.data_dir / "cursor.json")
         self._spaces = space_store or SpaceStore(config.data_dir / "spaces.json")
+        self._reminders = SetupReminders(config.data_dir / "setup_reminders.json")
 
         self._cursor = 0
         self._last_queued = 0
@@ -179,9 +189,8 @@ class PhotonRuntime:
         self._last_queued = self._cursor
 
         if self._guard.is_empty:
-            logger.warning(
-                "No allowed senders configured (PHOTON_ALLOWED_USERS / ALLOWED_SENDERS are empty). "
-                "Incoming messages will be ignored until at least one sender is allowed."
+            logger.error(
+                "No allowed senders. Set ALLOWED_SENDERS and redeploy to enable browser tasks."
             )
 
         self._sio = self._build_socket()
@@ -360,7 +369,20 @@ class PhotonRuntime:
         if not text and not attachment_ids:
             return True
 
-        # Authorize before any side effects (read receipts, downloads, typing, or browsing).
+        # An unconfigured service can only send this fixed reminder, never execute a request.
+        reply_parent = message_id if platform == "email" else None
+        if self._guard.is_empty:
+            if await self._reminders.reserve(sender_id):
+                await self._send_text(
+                    space_id,
+                    agent_id,
+                    _SETUP_HINT,
+                    idempotency_key=f"setup:{message_id}",
+                    parent_message_id=reply_parent,
+                )
+            return True
+
+        # Authorize before read receipts, downloads, typing, or browsing.
         raw_handle = sent_by.get("handle")
         decision = await self._guard.check(
             sender_id,
@@ -372,7 +394,6 @@ class PhotonRuntime:
             return True
 
         self._spaces.remember(space_id, agent_id)
-        reply_parent = message_id if platform == "email" else None
 
         # Commands execute immediately, even if a browser task is currently running.
         if text:

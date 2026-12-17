@@ -4,7 +4,7 @@
   "compatibilityDate": "2026-10-13",
 
   "name": "browser-use",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "title": "Browser Use",
   "description": "Control a real browser from iMessage, WhatsApp, Telegram, SMS, and email with Browser Use and Photon, with screenshots sent right back to the chat.",
   "icon": "./icon.svg",
@@ -46,7 +46,7 @@
     },
     "ALLOWED_SENDERS": {
       "title": "Allowed senders",
-      "description": "Phone numbers (E.164) or emails allowed to control the browser, comma-separated. Required on dedicated lines, WhatsApp Business, Telegram, SMS, and email where Photon pairs no owner.",
+      "description": "Required on dedicated lines, WhatsApp Business, Telegram, SMS and email. Enter trusted phone numbers (E.164) or emails, separated by commas. Shared iMessage lines already include the paired number.",
       "placeholder": "+14155550123",
       "required": false,
     },

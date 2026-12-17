@@ -1,6 +1,6 @@
 [project]
 name = "browser-use-photon"
-version = "0.1.3"
+version = "0.1.4"
 description = "Browser Use AI browser agent on iMessage, WhatsApp, Telegram, SMS, and email through Photon."
 readme = "README.md"
 license = { text = "MIT" }
